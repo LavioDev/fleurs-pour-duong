@@ -36,11 +36,6 @@
     #dedication { animation: none; opacity: .8; }
     #music.busy { animation: none; }
   }
-  /* invisible but still 200x200: YouTube may refuse to play in smaller or display:none players */
-  #yt { position: fixed; right: 0; bottom: 0; width: 200px; height: 200px; opacity: 0; pointer-events: none; }
-  /* fallback when the phone blocks scripted playback: show the real player so a direct tap on its own ▶ works */
-  #yt.show { left: 50%; right: auto; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 4;
-    opacity: 1; pointer-events: auto; border-radius: 12px; overflow: hidden; box-shadow: 0 0 24px rgba(255, 170, 200, .5); }
 </style>
 </head>
 <body>
@@ -50,64 +45,30 @@
     <svg class="play" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 1.6 L8.4 5 L2.6 8.4 Z"/></svg>
     <svg class="pause" viewBox="0 0 10 10" aria-hidden="true"><rect x="2.4" y="1.6" width="1.5" height="6.8" rx=".75"/><rect x="6.1" y="1.6" width="1.5" height="6.8" rx=".75"/></svg>
 </button>
-<div id="yt"></div>
 <script>
 "use strict";
-// Music: YouTube embed (browsers block sound until the visitor clicks, hence the button).
-const SONG = "sXGVtDCbXS4";  // CUỐI NGÀY - The Flob
+// Music: plain <audio>; play() runs inside the tap, which phones require.
 const music = document.getElementById("music");
-let player = null, ready = false, wanted = false;
+const audio = new Audio("music.mp3");
+audio.loop = true; audio.preload = "none";  // 13 MB: fetch only when asked
 const showState = (on, busy = false) => {
   const label = on ? "Tạm dừng nhạc" : "Bật nhạc";
   music.setAttribute("aria-pressed", String(on));
   music.setAttribute("aria-label", label); music.title = label;
   music.classList.toggle("busy", on && busy);
 };
-const yt = document.getElementById("yt");
-const checkStarted = () => setTimeout(() => {
-  const S = YT.PlayerState, now = player.getPlayerState();
-  if (now === S.PLAYING || now === S.BUFFERING) return;
-  showState(false);
-  yt.classList.add("show");  // phone blocked playback: let the visitor tap the real player
-}, 2500);
-const unavailable = () => {
+audio.addEventListener("playing", () => showState(true));
+audio.addEventListener("waiting", () => showState(true, true));
+audio.addEventListener("pause", () => showState(false));
+audio.addEventListener("error", () => {
   music.disabled = true; showState(false);
   music.setAttribute("aria-label", "Không phát được nhạc"); music.title = "Không phát được nhạc";
-};
-window.onYouTubeIframeAPIReady = () => {
-  player = new YT.Player("yt", {
-    width: 200, height: 200, videoId: SONG, host: "https://www.youtube-nocookie.com",
-    playerVars: { loop: 1, playlist: SONG, playsinline: 1, rel: 0 },
-    events: {
-      onReady: () => {
-        const frame = player.getIframe();
-        frame.tabIndex = -1; frame.setAttribute("aria-hidden", "true");  // the button is the only control
-        ready = true;
-        if (!wanted) return;
-        player.playVideo();  // not inside a tap, so phones often refuse: checkStarted() then shows the real player
-        checkStarted();
-      },
-      onStateChange: e => {
-        const S = YT.PlayerState;
-        if (e.data === S.PLAYING) { showState(true); yt.classList.remove("show"); }
-        else if (e.data === S.BUFFERING) showState(true, true);
-        else if (e.data === S.PAUSED || e.data === S.ENDED) showState(false);
-      },
-      onError: () => { unavailable(); yt.style.display = "none"; },
-    },
-  });
-};
-music.addEventListener("click", () => {
-  const on = music.getAttribute("aria-pressed") !== "true";  // follow what the button shows, also while buffering
-  if (navigator.vibrate) navigator.vibrate(8);  // light haptic tick on Android
-  showState(on, on);  // instant feedback; onStateChange settles the real state
-  if (!ready) { wanted = on; return; }  // tapped before YouTube loaded: play once it is
-  if (on) { player.playVideo(); checkStarted(); } else { player.pauseVideo(); yt.classList.remove("show"); }  // inside the tap so phones allow sound
 });
-const api = document.createElement("script");
-api.src = "https://www.youtube.com/iframe_api";
-api.onerror = unavailable;  // offline or blocked
-document.head.append(api);
+music.addEventListener("click", () => {
+  if (navigator.vibrate) navigator.vibrate(8);  // light haptic tick on Android
+  if (audio.paused) { showState(true, true); audio.play().catch(() => showState(false)); }
+  else audio.pause();
+});
 </script>
 <script>
 "use strict";
