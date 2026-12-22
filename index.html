@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hoa chuông &amp; cúc mẫu đơn</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  /* dedication, placed over the canvas by layout() */
+  #dedication { position: fixed; left: 50%; transform: translate(-50%, -50%); z-index: 2; margin: 0;
+    white-space: nowrap;
+    font: italic 40px Georgia, "Times New Roman", serif; letter-spacing: .18em; color: rgb(255, 238, 244);
+    text-shadow: 0 0 .5em rgba(255, 170, 200, .9); animation: breathe 9s ease-in-out infinite alternate; }
+  @keyframes breathe { from { opacity: .62; } to { opacity: .86; } }
+  /* music button sits on the bow's knot; layout() places it */
+  /* a pearl on the knot: frosted rose glass, hairline ring, slow ripple inviting the first tap */
+  #music { position: fixed; z-index: 3; transform: translate(-50%, -50%); font-size: 28px;
+    width: 1.2em; height: 1.2em; padding: 0; display: grid; place-items: center; cursor: pointer; color: #fff7fa;
+    background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .34), rgba(160, 64, 102, .6) 42%, rgba(66, 18, 40, .9) 100%);
+    border: 1px solid rgba(255, 232, 240, .8); border-radius: 50%;
+    box-shadow: 0 0 0 .14em rgba(255, 196, 216, .16), 0 0 .8em rgba(255, 170, 200, .45), inset 0 0 .35em rgba(255, 255, 255, .22);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    transition: opacity .4s, transform .18s cubic-bezier(.3, 1.6, .5, 1), box-shadow .5s;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+  #music::before { content: ""; position: absolute; inset: -12px; border-radius: 50%; }  /* finger-sized hit area */
+  #music::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; pointer-events: none;
+    border: 1px solid rgba(255, 220, 232, .7); opacity: 0; animation: ripple 3.2s ease-out infinite; }
+  @keyframes ripple { 0% { transform: scale(1); opacity: .7; } 70%, 100% { transform: scale(1.9); opacity: 0; } }
+  #music[aria-pressed="true"]::after, #music:disabled::after { animation: none; }
+  #music[aria-pressed="true"] { box-shadow: 0 0 0 .14em rgba(255, 196, 216, .28), 0 0 1.3em rgba(255, 170, 200, .7), inset 0 0 .35em rgba(255, 255, 255, .3); }
+  #music:disabled { opacity: .6; cursor: default; }
+  #music:active:not(:disabled) { transform: translate(-50%, -50%) scale(.9); }
+  #music:focus-visible { outline: 1px solid rgba(255, 232, 240, .9); outline-offset: .18em; }
+  @media (hover: hover) { #music:hover:not(:disabled) { transform: translate(-50%, -50%) scale(1.06); } }  /* no sticky hover on touch */
+  #music.busy { animation: pulse 1.2s ease-in-out infinite; }  /* loading / buffering */
+  @keyframes pulse { 50% { box-shadow: 0 0 0 .3em rgba(255, 196, 216, .3), 0 0 1.3em rgba(255, 170, 200, .7); } }
+  #music svg { width: .46em; height: .46em; fill: currentColor; stroke: currentColor; stroke-width: 1; stroke-linejoin: round;
+    filter: drop-shadow(0 0 .12em rgba(255, 190, 214, .9)); }
+  #music .play { margin-left: .06em; }  /* optical centring of the triangle */
+  #music .pause, #music[aria-pressed="true"] .play { display: none; }
+  #music[aria-pressed="true"] .pause { display: block; }
+  @media (prefers-reduced-motion: reduce) {
+    #dedication { animation: none; opacity: .8; }
+    #music.busy, #music::after { animation: none; }
+  }
+  /* invisible but still 200x200: YouTube may refuse to play in smaller or display:none players */
+  #yt { position: fixed; right: 0; bottom: 0; width: 200px; height: 200px; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="view" role="img" aria-label="Bó hoa chuông và cúc mẫu đơn hồng phấn, trắng, vẽ bằng chữ, đung đưa nhẹ, tặng Duong"></canvas>
+<p id="dedication">to Duong</p>
+<button id="music" type="button" aria-pressed="false" aria-label="Bật nhạc" title="Bật nhạc">
+    <svg class="play" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 1.6 L8.4 5 L2.6 8.4 Z"/></svg>
+    <svg class="pause" viewBox="0 0 10 10" aria-hidden="true"><rect x="2.4" y="1.6" width="1.5" height="6.8" rx=".75"/><rect x="6.1" y="1.6" width="1.5" height="6.8" rx=".75"/></svg>
+</button>
+<div id="yt"></div>
+<script>
+"use strict";
+// Music: YouTube embed (browsers block sound until the visitor clicks, hence the button).
+const SONG = "sXGVtDCbXS4";  // CUỐI NGÀY - The Flob
+const music = document.getElementById("music");
+let player = null, ready = false, wanted = false;
+const showState = (on, busy = false) => {
+  const label = on ? "Tạm dừng nhạc" : "Bật nhạc";
+  music.setAttribute("aria-pressed", String(on));
+  music.setAttribute("aria-label", label); music.title = label;
+  music.classList.toggle("busy", on && busy);
+};
+const unavailable = () => {
+  music.disabled = true; showState(false);
+  music.setAttribute("aria-label", "Không phát được nhạc"); music.title = "Không phát được nhạc";
+};
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player("yt", {
+    width: 200, height: 200, videoId: SONG, host: "https://www.youtube-nocookie.com",
+    playerVars: { loop: 1, playlist: SONG, playsinline: 1, rel: 0 },
+    events: {
+      onReady: () => {
+        const frame = player.getIframe();
+        frame.tabIndex = -1; frame.setAttribute("aria-hidden", "true");  // the button is the only control
+        ready = true;
+        if (!wanted) return;
+        player.playVideo();
+        // phones (iOS) may refuse sound outside the tap itself: if nothing started, go back to ▶ so a second tap works
+        setTimeout(() => { if (player.getPlayerState() !== YT.PlayerState.PLAYING) showState(false); }, 3000);
+      },
+      onStateChange: e => {
+        const S = YT.PlayerState;
+        if (e.data === S.PLAYING) showState(true);
+        else if (e.data === S.BUFFERING) showState(true, true);
+        else if (e.data === S.PAUSED || e.data === S.ENDED) showState(false);
+      },
+      onError: () => { unavailable(); document.getElementById("yt").style.display = "none"; },
+    },
+  });
+};
+music.addEventListener("click", () => {
+  const on = music.getAttribute("aria-pressed") !== "true";  // follow what the button shows, also while buffering
+  if (navigator.vibrate) navigator.vibrate(8);  // light haptic tick on Android
+  showState(on, on);  // instant feedback; onStateChange settles the real state
+  if (!ready) { wanted = on; return; }  // tapped before YouTube loaded: play once it is
+  on ? player.playVideo() : player.pauseVideo();  // called inside the tap so phones allow sound
+});
+const api = document.createElement("script");
+api.src = "https://www.youtube.com/iframe_api";
+api.onerror = unavailable;  // offline or blocked
+document.head.append(api);
+</script>
+<script>
+"use strict";
+
+// ---- look ---------------------------------------------------------------
+const ROWS = 160, LINE_HEIGHT = 0.9, SX = 2, SY = 3;     // SX x SY samples per character cell
+const FONTS = 'Consolas, "JetBrains Mono", "Courier New", monospace';
+const VIEW_W = 600, CENTER = [300, 560];  // smaller y = bouquet sits lower
+const CELL_FILL = 0.6, BRIGHTNESS = 1.26, VIVID = 1.15, DARKEST = 0.03;
+const MUM_EDGE_SHARE = 0.5;  // mums keep their word letters, only crisp petal rims become edges
+const EDGE_CONTRAST = 0.07, EDGE_SHARE = 0.26, EDGE_LIGHT = 1.12, EDGE_FILL = 0.35;
+const BLOOM_THRESHOLD = 0.4, BLOOM_TINT = [1.0, 0.86, 0.9];
+const DEDICATION_TOP = 0.115;  // share of the frame height
+const TAU = Math.PI * 2;
+
+const LIGHT = unit([-0.35, -0.55, 0.76]);
+const HALF = unit([LIGHT[0], LIGHT[1], LIGHT[2] + 1]);
+const FILL_DIR = unit([0.75, 0.1, 0.62]);
+const KEY = tone([255, 242, 232]), KEY_LIGHT = 1.22, WRAP = 0.2;
+const FILL = tone([196, 190, 255]), FILL_LIGHT = 0.2;
+const AMBIENT = tone([240, 206, 220]), AMBIENT_LIGHT = 0.2;
+
+const PINK = tone([255, 196, 214]), ROSE = tone([240, 148, 178]), WHITE = tone([250, 248, 244]), CREAM = tone([240, 242, 212]);
+const BELL_PINK = tone([240, 172, 202]), BELL_WHITE = tone([238, 234, 242]), CALYX = tone([104, 148, 86]);
+const LEAF = tone([46, 104, 58]), LEAF_VEIN = tone([120, 170, 96]), STEM = tone([92, 138, 70]), CUT = tone([196, 214, 140]);
+const SATIN = tone([246, 224, 232]), SATIN_SHINE = tone([255, 246, 240]);
+const MOTE = tone([255, 206, 214]), SPARK = tone([255, 244, 240]);
+
+// ---- bouquet (world units, frame is 600 wide) ---------------------------
+const MUMS = [  // cúc mẫu đơn: x, y, z, radius, petal color, heart color
+  [300, 395, 20, 64, PINK, ROSE],
+  [212, 452, 50, 60, WHITE, CREAM],
+  [392, 446, 55, 62, PINK, ROSE],
+  [300, 518, 85, 64, WHITE, CREAM],
+  [172, 548, 35, 54, PINK, ROSE],
+  [428, 548, 40, 56, WHITE, CREAM],
+  [242, 338, -10, 50, WHITE, CREAM],
+  [362, 332, -10, 52, PINK, ROSE],
+];
+const FEET = [300, 280, 320, 296, 266, 334, 288, 312];
+const SPRAYS = [  // hoa chuông: arching stems, bells hang from the last three points
+  [[[290, 600, 30], [220, 430, 10], [150, 330, 20], [112, 268, 30]], BELL_WHITE],
+  [[[310, 600, 30], [390, 420, 10], [455, 320, 20], [498, 262, 30]], BELL_PINK],
+  [[[300, 600, 20], [302, 420, -20], [296, 290, -20], [306, 210, -10]], BELL_PINK],
+  [[[288, 620, 50], [210, 600, 40], [120, 520, 40], [70, 470, 50]], BELL_PINK],
+  [[[312, 620, 50], [392, 600, 40], [478, 520, 40], [530, 470, 50]], BELL_WHITE],
+];
+const STEM_R = 3.4;
+const KNOT = [300, 700, 110];
+const LEAVES = [  // base, tip, half width, bend, mum it sways with
+  [[240, 590, 40], [120, 650, 30], 22, 10, 4],
+  [[360, 592, 40], [482, 652, 30], 22, -10, 5],
+  [[250, 615, 45], [196, 720, 50], 15, -8, 3],
+  [[352, 615, 45], [408, 722, 50], 15, 8, 3],
+  [[270, 300, -40], [196, 236, -50], 18, 8, 6],
+];
+const LOOP_L = [[0, 0, 0], [-26, -20, 6], [-64, -34, 10], [-92, -14, 8], [-78, 16, 4], [-36, 12, 2], [-4, 4, 0]];
+const LOOP_R = LOOP_L.map(p => [-p[0], p[1], p[2]]);
+const TAIL_L = [[-4, 6, -6], [-18, 46, -10], [-38, 98, -12], [-30, 148, -10], [-50, 196, -12]];
+const TAIL_R = [[4, 6, -8], [16, 48, -12], [36, 96, -10], [30, 146, -14], [48, 190, -12]];
+const DRIFTERS = 44, SPARKLES = 40, MOTES = 70;
+
+const NONE_K = 0, MUM_K = 1, BELL_K = 2, STEM_K = 3, LEAF_K = 4, SATIN_K = 5, MOTE_K = 6, SPARK_K = 7;
+const WORDS = ["", "cúcmẫuđơn", "hoachuông", "stem", "leaf", "satinribbon", "·*", "*+·"];
+const EDGE_CHARS = "|/-\\";
+
+// ---- helpers (ported from daisy_bouquet.py) -----------------------------
+function tone(c) { return [c[0] / 255, c[1] / 255, c[2] / 255]; }
+function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+function smoothstep(lo, hi, v) { const t = clamp01((v - lo) / (hi - lo)); return t * t * (3 - 2 * t); }
+function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+function unit(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1e-6; return [v[0] / l, v[1] / l, v[2] / l]; }
+function spline(p, t) {  // Catmull-Rom through points, ends extrapolated like the Python version
+  const n = p.length, place = clamp01(t) * (n - 1), i = Math.min(place | 0, n - 2), f = place - i;
+  const at = j => j < 0 ? p[0].map((v, k) => 2 * v - p[1][k]) : j >= n ? p[n - 1].map((v, k) => 2 * v - p[n - 2][k]) : p[j];
+  const a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2);
+  return b.map((_, k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f
+    + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f));
+}
+function mulberry32(seed) {
+  return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function gauss(rng) { return Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(TAU * rng()); }
+
+console.assert(smoothstep(0, 1, 0.5) === 0.5 && smoothstep(0, 1, 2) === 1, "smoothstep");
+console.assert(spline([[0, 0, 0], [1, 2, 0], [3, 3, 0]], 1).every((v, k) => Math.abs(v - [3, 3, 0][k]) < 1e-9), "spline end");
+console.assert(Math.abs(spline([[0, 0, 0], [1, 2, 0], [3, 3, 0]], 0.5)[1] - 2) < 1e-9, "spline knot");
+
+// ---- static scene data ---------------------------------------------------
+const petals = MUMS.map(([, , , , c0, c1], h) => {
+  const rng = mulberry32(11 + 37 * h), list = [], N = 460, off = rng() * TAU;
+  for (let i = 0; i < N; i++) {
+    const ny = 1 - 2 * (i + 0.5) / N, ring = Math.sqrt(1 - ny * ny), th = i * 2.39996 + off;
+    const nx = ring * Math.cos(th), nz = ring * Math.sin(th);
+    if (nz < -0.1) continue;
+    const shade = mix(c0, c1, 0.45 * smoothstep(0.7, 1, nz) + 0.1 * rng());  // deeper-colored, tighter heart
+    const bright = 0.92 + 0.12 * rng(), j = 0.95 + 0.06 * rng();
+    list.push({ nx, ny, nz, j, len: 0.2 * (0.7 + 0.4 * (1 - nz)) * (0.9 + 0.2 * rng()), spin: rng() * TAU,
+      nook: 0.75 + 0.25 * smoothstep(0.95, 1.01, j), r: shade[0] * bright, g: shade[1] * bright, b: shade[2] * bright });
+  }
+  return list;
+});
+const drift = (() => {
+  const rng = mulberry32(61);
+  return Array.from({ length: DRIFTERS }, (_, i) => ({ x: rng() * VIEW_W, y: rng(), vy: 12 + 10 * rng(), vx: 4 + 6 * rng(),
+    size: 18 + 12 * rng(), spin: 0.4 + 0.8 * rng(), flip: 0.6 + 1.2 * rng(), ph: rng() * TAU, front: i % 2 === 0,
+    color: rng() < 0.5 ? PINK : WHITE }));
+})();
+const sparks = (() => {
+  const rng = mulberry32(62);
+  return Array.from({ length: SPARKLES }, (_, i) => ({ h: i % MUMS.length, ang: rng() * TAU, rr: 0.85 + 0.35 * rng(),
+    reach: 12 + 20 * rng() ** 1.6, w: 0.5 + 1.2 * rng(), ph: rng() * TAU }));
+})();
+const motes = (() => {
+  const rng = mulberry32(60);
+  return Array.from({ length: MOTES }, () => {
+    const h = MUMS[(rng() * MUMS.length) | 0];
+    return { x: h[0] + 90 * gauss(rng), y: h[1] + 70 * gauss(rng), size: 0.9 + rng(), light: 0.38 * rng() ** 1.5, ph: rng() * TAU };
+  });
+})();
+
+// ---- buffers & layout ----------------------------------------------------
+const view = document.getElementById("view"), ctx = view.getContext("2d");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let W, H, cw, ch, cols, rows, SW, SH, sw, sh, K, gridW, gridH, ox, oy;
+let col, dep, kin, pool, codes, front, back, glow, chars, blank, wordCodes, edgeCodes;
+const canvas2d = () => { const c = document.createElement("canvas"); return [c, c.getContext("2d")]; };
+const [frontC, frontX] = canvas2d(), [backC, backX] = canvas2d(), [glowC, glowX] = canvas2d();
+const [smallC, smallX] = canvas2d(), [tinyC, tinyX] = canvas2d(), [lettersC, lettersX] = canvas2d(), [atlasC, atlasX] = canvas2d();
+
+function layout() {
+  const dpr = window.devicePixelRatio || 1;
+  let cssH = innerHeight, cssW = cssH * 9 / 16;
+  if (cssW > innerWidth) { cssW = innerWidth; cssH = cssW * 16 / 9; }
+  W = view.width = Math.round(cssW * dpr); H = view.height = Math.round(cssH * dpr);
+  view.style.width = cssW + "px"; view.style.height = cssH + "px";
+  const dedication = document.getElementById("dedication");
+  dedication.style.top = `calc(50% - ${cssH / 2}px + ${cssH * DEDICATION_TOP}px)`;
+  dedication.style.fontSize = `${Math.max(14, 40 * cssW / 1080)}px`;
+  ch = Math.max(5, Math.floor(H / ROWS));
+  const font = `bold ${ch / LINE_HEIGHT}px ${FONTS}`;
+  ctx.font = font;
+  cw = Math.max(3, Math.round(ctx.measureText("0").width));
+  cols = Math.floor(W / cw); rows = Math.floor(H / ch);
+  gridW = cols * cw; gridH = rows * ch; ox = (W - gridW) >> 1; oy = (H - gridH) >> 1;
+  SW = cols * SX; SH = rows * SY; sw = cw / SX; sh = ch / SY; K = gridW / VIEW_W;
+  const music = document.getElementById("music");  // centre it on the knot (canvas px -> CSS px)
+  music.style.left = `calc(50% - ${cssW / 2}px + ${(ox + px(KNOT[0])) / dpr}px)`;
+  music.style.top = `calc(50% - ${cssH / 2}px + ${(oy + py(KNOT[1])) / dpr}px)`;
+  music.style.fontSize = `${Math.max(28, 34 * cssW / 720)}px`;  // >= 32px button, ~56px with its hit area
+  col = new Float32Array(SW * SH * 3); dep = new Float32Array(SW * SH); kin = new Uint8Array(SW * SH);
+  pool = new Float32Array(SW * SH); codes = new Int16Array(cols * rows);
+  for (let iy = 0; iy < SH; iy++) for (let ix = 0; ix < SW; ix++) {
+    const x = worldX((ix + 0.5) * sw) - 310, y = worldY((iy + 0.5) * sh) - 560;
+    pool[iy * SW + ix] = 0.38 + 0.62 * Math.exp(-0.5 * Math.pow((x / 300) ** 2 + (y / 420) ** 2, 1.4));
+  }
+  for (const c of [frontC, backC, glowC]) { c.width = cols; c.height = rows; }
+  front = frontX.createImageData(cols, rows); back = backX.createImageData(cols, rows); glow = glowX.createImageData(cols, rows);
+  smallC.width = Math.ceil(cols / 4); smallC.height = Math.ceil(rows / 4);
+  tinyC.width = Math.ceil(cols / 12); tinyC.height = Math.ceil(rows / 12);
+  lettersC.width = gridW; lettersC.height = gridH;
+  chars = [...new Set([..." " + WORDS.join("") + EDGE_CHARS])];
+  blank = 0;
+  wordCodes = WORDS.map(word => [...word].map(c => chars.indexOf(c)));
+  edgeCodes = [...EDGE_CHARS].map(c => chars.indexOf(c));
+  atlasC.width = chars.length * cw; atlasC.height = ch;
+  atlasX.font = font; atlasX.fillStyle = "#fff"; atlasX.textBaseline = "middle";
+  chars.forEach((c, i) => atlasX.fillText(c, i * cw, ch / 2 + 0.5));
+}
+const px = x => (x - CENTER[0]) * K + gridW / 2, py = y => (y - CENTER[1]) * K + gridH / 2;
+const worldX = p => (p - gridW / 2) / K + CENTER[0], worldY = p => (p - gridH / 2) / K + CENTER[1];
+
+// ---- splatting into the sample buffer ------------------------------------
+function put(ix, iy, z, nx, ny, nz, r, g, b, kind, gloss, nook) {
+  if (ix < 0 || iy < 0 || ix >= SW || iy >= SH) return;
+  const i = iy * SW + ix;
+  if (z <= dep[i]) return;
+  dep[i] = z; kin[i] = kind;
+  const l = 1 / (Math.hypot(nx, ny, nz) || 1e-6); nx *= l; ny *= l; nz *= l;
+  const lit = clamp01((nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2] + WRAP) / (1 + WRAP));
+  const power = KEY_LIGHT * pool[i] * (0.55 + 0.45 * smoothstep(-60, 120, z));  // deeper = dimmer, the cheap nook
+  const nh = Math.max(0, nx * HALF[0] + ny * HALF[1] + nz * HALF[2]);
+  const fill = FILL_LIGHT * nook * Math.max(0, nx * FILL_DIR[0] + ny * FILL_DIR[1] + nz * FILL_DIR[2]);
+  const key = lit * power * (0.35 + 0.65 * nook), amb = AMBIENT_LIGHT * nook;
+  const satin = kind === SATIN_K;
+  const spec = (satin ? 0.75 * nh ** 26 + 0.2 * nh ** 5 : gloss * nh ** 14) * power * nook;
+  const o = i * 3;
+  for (let c = 0; c < 3; c++) {
+    const albedo = c === 0 ? r : c === 1 ? g : b;
+    col[o + c] = albedo * (key * KEY[c] + amb * AMBIENT[c] + fill * FILL[c]) + spec * KEY[c] * (satin ? SATIN_SHINE[c] : 1);
+  }
+}
+
+function box(cx, cy, rx, ry) {
+  return [Math.max(0, Math.floor((cx - rx) / sw)), Math.min(SW - 1, Math.floor((cx + rx) / sw)),
+          Math.max(0, Math.floor((cy - ry) / sh)), Math.min(SH - 1, Math.floor((cy + ry) / sh))];
+}
+
+// One incurved chrysanthemum petal: a spoon lying on the ball, its tip leaning toward the ball's heart.
+function petal(cx, cy, cz, L, nx, ny, nz, spin, r, g, b, nook, bump) {
+  const len = Math.hypot(nx, ny), ax = len > 0.05 ? nx / len : Math.cos(spin), ay = len > 0.05 ? ny / len : Math.sin(spin);
+  const squash = 1 / Math.max(Math.abs(nz), 0.25);
+  const [x0, x1, y0, y1] = box(cx, cy, L, L);
+  for (let iy = y0; iy <= y1; iy++) {
+    const dy = (iy + 0.5) * sh - cy;
+    for (let ix = x0; ix <= x1; ix++) {
+      const dx = (ix + 0.5) * sw - cx;
+      const u = ((dx * ax + dy * ay) * squash + 0.35 * L) / (0.6 * L);
+      const w = (dy * ax - dx * ay) / (0.33 * L * (0.8 - 0.3 * u));
+      const e = u * u + w * w;
+      if (e > 1) continue;
+      const f = 0.8 + 0.32 * (1 - e) ** 0.7;  // dark rims, bright spoons: each petal reads
+      put(ix, iy, cz + bump * (1 - e), nx + 0.35 * dx / L, ny + 0.35 * dy / L, nz, r * f, g * f, b * f, MUM_K, 0.12, nook);
+    }
+  }
+}
+
+// A bellflower: surface of revolution with five pointed, flared lobes; the inner wall shows where it faces us.
+function bellProfile(s, lobe, open) {  // [radius, height] as fractions of the bell length
+  const flare = open * smoothstep(0.6, 1, s);
+  return [0.14 + 0.22 * s ** 1.2 + 0.2 * flare * flare * (1 + 0.45 * lobe), s * (1 + 0.1 * open * lobe * smoothstep(0.8, 1, s))];
+}
+function bell(base, axis, len, color, open) {
+  const a = unit(axis), up = Math.abs(a[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1];
+  const b1 = unit([a[1] * up[2] - a[2] * up[1], a[2] * up[0] - a[0] * up[2], a[0] * up[1] - a[1] * up[0]]);
+  const b2 = [a[1] * b1[2] - a[2] * b1[1], a[2] * b1[0] - a[0] * b1[2], a[0] * b1[1] - a[1] * b1[0]];
+  const st = step() / K, ns = Math.ceil(len * 1.4 / st) + 2, nphi = Math.ceil(TAU * len * 0.6 / st) + 8;
+  for (let i = 0; i <= ns; i++) {
+    const s = i / ns;
+    for (let j = 0; j < nphi; j++) {
+      const phi = j / nphi * TAU, lobe = Math.cos(5 * phi), c = Math.cos(phi), sn = Math.sin(phi);
+      const [r, h] = bellProfile(s, lobe, open);
+      const [r1, h1] = bellProfile(Math.min(1, s + 0.02), lobe, open), [r0, h0] = bellProfile(Math.max(0, s - 0.02), lobe, open);
+      const dr = r1 - r0, dh = h1 - h0;
+      const rx = b1[0] * c + b2[0] * sn, ry = b1[1] * c + b2[1] * sn, rz = b1[2] * c + b2[2] * sn;
+      let nx = rx * dh - a[0] * dr, ny = ry * dh - a[1] * dr, nz = rz * dh - a[2] * dr;
+      let tint = (0.92 + 0.12 * s) * (0.93 + 0.07 * Math.cos(10 * phi)), nook = 1;
+      if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; tint *= 0.75; nook = 0.65; }  // looking into the bell
+      const shade = s < 0.1 ? CALYX : color;
+      const [ix, iy] = sampleAt(base[0] + (a[0] * h + rx * r) * len, base[1] + (a[1] * h + ry * r) * len);
+      put(ix, iy, base[2] + (a[2] * h + rz * r) * len, nx, ny, nz, shade[0] * tint, shade[1] * tint, shade[2] * tint, BELL_K, 0.15, nook);
+    }
+  }
+}
+
+function sphere(cx, cy, cz, rp, depth, color, kind, gloss, nook) {
+  const [x0, x1, y0, y1] = box(cx, cy, rp, rp);
+  for (let iy = y0; iy <= y1; iy++) {
+    const dy = ((iy + 0.5) * sh - cy) / rp;
+    for (let ix = x0; ix <= x1; ix++) {
+      const dx = ((ix + 0.5) * sw - cx) / rp, d2 = dx * dx + dy * dy;
+      if (d2 > 1) continue;
+      const nz = Math.sqrt(1 - d2);
+      put(ix, iy, cz + nz * depth, dx, dy, nz, color[0], color[1], color[2], kind, gloss, nook);
+    }
+  }
+}
+
+const sampleAt = (x, y) => [Math.floor(px(x) / sw), Math.floor(py(y) / sh)];
+const step = () => 0.6 * Math.min(sw, sh);
+function lengthPx(points) {
+  let total = 0, last = spline(points, 0);
+  for (let i = 1; i <= 32; i++) { const p = spline(points, i / 32); total += Math.hypot(p[0] - last[0], p[1] - last[1]); last = p; }
+  return total * K;
+}
+
+function stem(points, radius = STEM_R) {
+  const n = Math.ceil(lengthPx(points) / step());
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, p = spline(points, u);
+    const color = mix(CUT, STEM, smoothstep(0, 0.03, u));
+    sphere(px(p[0]), py(p[1]), p[2], radius * K * (1.05 - 0.2 * u), radius, color, STEM_K, 0.2, 1);
+  }
+}
+
+function leaf(base, tip, width, bend) {
+  const ax = tip[0] - base[0], ay = tip[1] - base[1], len = Math.hypot(ax, ay), ux = ax / len, uy = ay / len;
+  const nu = Math.ceil(len * K * 1.1 / step()), nv = Math.ceil(2 * width * K / step()) + 1;
+  for (let i = 0; i <= nu; i++) {
+    const u = i / nu, bow = bend * Math.sin(Math.PI * u);
+    const half = width * Math.sin(Math.PI * (0.06 + 0.94 * u)) ** 0.8 * (1 - 0.1 * Math.abs(Math.sin(u * Math.PI * 11)));
+    const cx = base[0] + ax * u - uy * bow, cy = base[1] + ay * u + ux * bow;
+    const tilt = -0.3 * Math.cos(Math.PI * u);
+    for (let j = 0; j <= nv; j++) {
+      const v = -1 + 2 * j / nv, side = Math.sign(v) * 0.4;
+      const [ix, iy] = sampleAt(cx - uy * half * v, cy + ux * half * v);
+      const z = base[2] + (tip[2] - base[2]) * u + 0.35 * half * Math.abs(v) + 5 * Math.sin(Math.PI * u);
+      const vein = Math.min(1, 0.8 * Math.exp(-((v / 0.06) ** 2)) + 0.35 * Math.max(0, Math.sin(20 * u - 7 * Math.abs(v))) ** 12 * (1 - Math.abs(v)));
+      const c = mix(LEAF, LEAF_VEIN, vein);
+      put(ix, iy, z, uy * side + ux * tilt, -ux * side + uy * tilt, 1, c[0], c[1], c[2], LEAF_K, 0.25, 0.85 + 0.15 * u);
+    }
+  }
+}
+
+function ribbon(points, width, loop, phase, t) {
+  const nu = Math.ceil(lengthPx(points) / step()), nv = Math.ceil(2 * width * K / step()) + 1;
+  for (let i = 0; i <= nu; i++) {
+    const u = i / nu, c = spline(points, u), a = spline(points, u - 0.01), b = spline(points, u + 0.01);
+    const tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, sx = -(b[1] - a[1]) / tl, sy = (b[0] - a[0]) / tl;
+    const w = loop ? width * (0.3 + 0.7 * Math.sin(Math.PI * u) ** 0.7) : width * (0.6 + 0.4 * u);
+    const twist = 0.9 * Math.sin(4.5 * u + phase + 0.4 * Math.sin(0.9 * t + phase));
+    const bulge = loop ? 6 * Math.sin(Math.PI * u) : 0, nook = 0.55 + 0.45 * smoothstep(0, 0.25, loop ? Math.min(u, 1 - u) : u);
+    for (let j = 0; j <= nv; j++) {
+      const v = -1 + 2 * j / nv;
+      if (!loop && u > 0.93 && Math.abs(v) < (u - 0.93) / 0.07) continue;  // swallowtail cut
+      const [ix, iy] = sampleAt(c[0] + sx * w * v, c[1] + sy * w * v);
+      const lean = Math.sin(twist) + (loop ? 0.55 : 0.33) * v;
+      const shade = (1 - 0.25 * Math.exp(-(((Math.abs(v) - 0.9) / 0.04) ** 2))) * (0.9 + 0.1 * Math.cos(9 * v + twist));
+      put(ix, iy, c[2] + bulge * (1 - v * v), sx * lean, sy * lean, Math.cos(twist),
+        SATIN[0] * shade, SATIN[1] * shade, SATIN[2] * shade, SATIN_K, 1, nook);
+    }
+  }
+}
+
+function star(cx, cy, arm, light) {
+  const thin = Math.max(0.8 * Math.min(sw, sh), K), core = 2.2 * K, reach = 1.5 * arm;
+  const [x0, x1, y0, y1] = box(cx, cy, reach, reach);
+  for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) {
+    const dx = (ix + 0.5) * sw - cx, dy = (iy + 0.5) * sh - cy;
+    const v = light * (Math.exp(-((dy / thin) ** 2) - (dx / (0.55 * arm)) ** 2) + Math.exp(-((dx / thin) ** 2) - (dy / (0.55 * arm)) ** 2)
+      + 0.8 * Math.exp(-(dx * dx + dy * dy) / (core * core)));
+    if (v < 0.004) continue;
+    const i = iy * SW + ix, o = i * 3;
+    col[o] += v * SPARK[0]; col[o + 1] += v * SPARK[1]; col[o + 2] += v * SPARK[2];
+    if (v > 0.35) kin[i] = SPARK_K;
+  }
+}
+
+function dot(cx, cy, size, light) {
+  const [x0, x1, y0, y1] = box(cx, cy, 2.5 * size, 2.5 * size);
+  for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) {
+    const dx = (ix + 0.5) * sw - cx, dy = (iy + 0.5) * sh - cy, v = light * Math.exp(-(dx * dx + dy * dy) / (size * size));
+    const i = iy * SW + ix, o = i * 3;
+    col[o] += v * MOTE[0]; col[o + 1] += v * MOTE[1]; col[o + 2] += v * MOTE[2];
+    if (v > 0.25) kin[i] = MOTE_K;
+  }
+}
+
+// ---- one frame -------------------------------------------------------------
+function scene(t) {
+  col.fill(0); dep.fill(-1e9); kin.fill(NONE_K);
+  const swayAt = (y, ph) => {
+    const lift = (KNOT[1] - y) / 350;
+    return [7 * lift * Math.sin(0.55 * t + ph), 2.5 * lift * Math.sin(0.8 * t + 1.3 * ph)];
+  };
+  const tieFor = hx => [KNOT[0] + Math.max(-9, Math.min(9, (hx - KNOT[0]) * 0.08)), KNOT[1], KNOT[2] - 14];
+  const sway = MUMS.map(([, y], h) => swayAt(y, h * 1.7));
+  MUMS.forEach(([x, y, z, R, , heart], h) => {
+    const hx = x + sway[h][0], hy = y + sway[h][1], cx = px(hx), cy = py(hy), rp = R * K;
+    sphere(cx, cy, z, 0.92 * rp, 0.92 * R, mix(heart, [0, 0, 0], 0.15), MUM_K, 0, 0.7);  // shows between petals
+    for (const f of petals[h]) {
+      petal(cx + f.nx * rp * f.j, cy + f.ny * rp * f.j, z + f.nz * R * f.j, f.len * rp, f.nx, f.ny, f.nz,
+        f.spin, f.r, f.g, f.b, f.nook, 0.05 * R);
+    }
+    const tie = tieFor(hx), foot = [FEET[h], 940 + 3 * h, 70];
+    stem([foot, mix(foot, tie, 0.5), tie, [hx + (tie[0] - hx) * 0.35, hy + (tie[1] - hy) * 0.5, (z + tie[2]) / 2], [hx, hy + 0.3 * R, z]]);
+  });
+  SPRAYS.forEach(([points, color], k) => {
+    const moved = points.map(p => { const [dx, dy] = swayAt(p[1], 3 + 2.1 * k); return [p[0] + 1.6 * dx, p[1] + dy, p[2]]; });
+    const foot = [290 + 5 * k, 945, 70];
+    stem([foot, tieFor(moved[0][0]), ...moved], 2.2);
+    const arch = moved.slice(1);
+    for (let b = 0; b < 6; b++) {
+      const at = spline(arch, 0.4 + 0.12 * b), side = b % 2 ? 1 : -1, bud = b === 5;
+      const out = Math.sign(at[0] - KNOT[0]) || side, base = [at[0] + side * 9, at[1] + 6, at[2] + 4];
+      stem([at, base], 1.2);
+      bell(base, [side * 0.35 + 0.25 * out + 0.15 * Math.sin(1.3 * t + b + k), 1, 0.55], bud ? 14 : 31 - 2 * b, color, bud ? 0 : 1);
+    }
+  });
+  for (const [base, tip, width, bend, h] of LEAVES) {
+    const [dx, dy] = sway[h];
+    leaf([base[0] + 0.3 * dx, base[1] + 0.3 * dy, base[2]], [tip[0] + dx, tip[1] + dy, tip[2]], width, bend);
+  }
+  const at = (points, wave) => points.map((p, j) => [KNOT[0] + p[0] + (wave ? 4 * Math.sin(1.1 * t + j * 0.9) * j / 4 : 0), KNOT[1] + p[1], KNOT[2] + p[2]]);
+  ribbon(at(LOOP_L), 17, true, 0.3, t);
+  ribbon(at(LOOP_R), 17, true, 2.1, t);
+  ribbon(at(TAIL_L, true), 11, false, 1.2, t);
+  ribbon(at(TAIL_R, true), 11, false, 3.4, t);
+  sphere(px(KNOT[0]), py(KNOT[1]), KNOT[2] + 14, 14 * K, 9, SATIN, SATIN_K, 1, 0.9);
+
+  const tall = gridH / K + 80;
+  for (const d of drift) {
+    const y = CENTER[1] - tall / 2 + (((d.y * tall + d.vy * t) % tall) + tall) % tall;
+    const x = ((d.x + d.vx * t + 20 * Math.sin(0.4 * t + d.ph)) % (VIEW_W + 40) + VIEW_W + 40) % (VIEW_W + 40) - 20;
+    const nz = 0.3 + 0.7 * Math.abs(Math.cos(d.flip * t + d.ph)), a = d.spin * t + d.ph, side = Math.sqrt(1 - nz * nz);
+    petal(px(x), py(y), d.front ? 300 : -300, d.size * K, Math.cos(a) * side, Math.sin(a) * side, nz,
+      a, d.color[0], d.color[1], d.color[2], 1, 0);
+  }
+  for (const m of motes) {
+    dot(px(m.x + 10 * Math.sin(0.23 * t + 1.3 * m.ph)), py(m.y + 12 * Math.sin(0.3 * t + m.ph)),
+      Math.max(0.75, m.size * K), m.light * (0.6 + 0.4 * Math.sin(1.3 * t + m.ph)));
+  }
+  for (const s of sparks) {
+    const light = 3 * Math.max(0, Math.sin(s.w * t + s.ph)) ** 12;
+    if (light < 0.03) continue;
+    const [x, y, , R] = MUMS[s.h];
+    star(px(x + sway[s.h][0] + R * s.rr * Math.cos(s.ang)), py(y + sway[s.h][1] + R * s.rr * Math.sin(s.ang)),
+      s.reach * K * (0.45 + 0.55 * Math.min(1, light / 3)), light);
+  }
+}
+
+function expose(r, g, b, scale, out, q) {
+  const gray = 0.3 * r + 0.59 * g + 0.11 * b;
+  r = Math.max(gray + (r - gray) * VIVID, 0) * BRIGHTNESS;
+  g = Math.max(gray + (g - gray) * VIVID, 0) * BRIGHTNESS;
+  b = Math.max(gray + (b - gray) * VIVID, 0) * BRIGHTNESS;
+  const peak = Math.max(r, g, b, 1e-6), shown = peak > 0.75 ? 1 - 0.25 * Math.exp(-(peak - 0.75) / 0.25) : peak;
+  const f = shown / peak, w = 0.6 * smoothstep(0.85, 2.2, peak);
+  r *= f; g *= f; b *= f;
+  out[q] = (r + (shown - r) * w) * scale * 255; out[q + 1] = (g + (shown - g) * w) * scale * 255;
+  out[q + 2] = (b + (shown - b) * w) * scale * 255; out[q + 3] = 255;
+}
+
+function cells() {
+  const F = front.data, B = back.data, G = glow.data;
+  let letters = 0;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    let kind = 0, sr = 0, sg = 0, sb = 0, lo = 1e9, hi = -1, loI = 0, hiI = 0, left = 0, right = 0, top = 0, bottom = 0;
+    for (let dy = 0; dy < SY; dy++) for (let dx = 0; dx < SX; dx++) {
+      const i = (r * SY + dy) * SW + c * SX + dx, o = i * 3;
+      if (kin[i] > kind) kind = kin[i];
+      const l = 0.3 * col[o] + 0.59 * col[o + 1] + 0.11 * col[o + 2];
+      sr += col[o]; sg += col[o + 1]; sb += col[o + 2];
+      if (l < lo) { lo = l; loI = o; }
+      if (l > hi) { hi = l; hiI = o; }
+      if (dx) right += l; else left += l;
+      if (dy === 0) top += l; else if (dy === SY - 1) bottom += l;
+    }
+    const n = SX * SY, ar = sr / n, ag = sg / n, ab = sb / n, p = r * cols + c, q = p * 4;
+    const word = wordCodes[kind];
+    let code = kind && Math.max(ar, ag, ab) >= DARKEST ? word[(c + 5 * r) % word.length] : blank;
+    if (code !== blank && kind < MOTE_K && hi - lo > Math.max(EDGE_CONTRAST, (kind === MUM_K ? MUM_EDGE_SHARE : EDGE_SHARE) * hi)) {
+      let a = Math.atan2((bottom - top) / SX, (right - left) / SY);
+      if (a < 0) a += Math.PI;
+      code = edgeCodes[a < Math.PI / 8 || a >= 7 * Math.PI / 8 ? 0 : a < 3 * Math.PI / 8 ? 1 : a < 5 * Math.PI / 8 ? 2 : 3];
+      expose(col[hiI] * EDGE_LIGHT, col[hiI + 1] * EDGE_LIGHT, col[hiI + 2] * EDGE_LIGHT, 1, F, q);
+      expose(col[loI] + (ar - col[loI]) * EDGE_FILL, col[loI + 1] + (ag - col[loI + 1]) * EDGE_FILL,
+        col[loI + 2] + (ab - col[loI + 2]) * EDGE_FILL, CELL_FILL, B, q);
+    } else {
+      expose(ar, ag, ab, 1, F, q);
+      expose(ar, ag, ab, CELL_FILL, B, q);
+    }
+    const peak = Math.max(ar, ag, ab), bloom = clamp01((peak - BLOOM_THRESHOLD) / (1 - BLOOM_THRESHOLD)) * 255;
+    G[q] = Math.min(ar, 1) * bloom * BLOOM_TINT[0]; G[q + 1] = Math.min(ag, 1) * bloom * BLOOM_TINT[1];
+    G[q + 2] = Math.min(ab, 1) * bloom * BLOOM_TINT[2]; G[q + 3] = 255;
+    codes[p] = code;
+    if (code !== blank) letters++;
+  }
+  return letters;
+}
+
+function draw() {
+  frontX.putImageData(front, 0, 0); backX.putImageData(back, 0, 0); glowX.putImageData(glow, 0, 0);
+  lettersX.globalCompositeOperation = "source-over";
+  lettersX.clearRect(0, 0, gridW, gridH);
+  for (let r = 0, p = 0; r < rows; r++) for (let c = 0; c < cols; c++, p++) {
+    if (codes[p] !== blank) lettersX.drawImage(atlasC, codes[p] * cw, 0, cw, ch, c * cw, r * ch, cw, ch);
+  }
+  lettersX.globalCompositeOperation = "source-in";  // tint the white glyphs with each cell's color
+  lettersX.imageSmoothingEnabled = false;
+  lettersX.drawImage(frontC, 0, 0, gridW, gridH);
+
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(backC, ox, oy, gridW, gridH);
+  ctx.drawImage(lettersC, ox, oy);
+
+  ctx.globalCompositeOperation = "lighter"; ctx.imageSmoothingEnabled = true;
+  for (const [c, x, blur, gain] of [[smallC, smallX, "blur(1px)", 0.45], [tinyC, tinyX, "blur(1.5px)", 0.4]]) {
+    x.clearRect(0, 0, c.width, c.height);
+    x.filter = blur;  // ignored where unsupported; the downscale alone still softens
+    x.drawImage(glowC, 0, 0, c.width, c.height);
+    ctx.globalAlpha = gain;
+    ctx.drawImage(c, ox, oy, gridW, gridH);
+  }
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+}
+
+let checked = false;
+function frame(now) {
+  scene(now / 1000);
+  const letters = cells();
+  draw();
+  if (!checked) { console.assert(letters > 0, "no letters drawn"); checked = true; }
+  if (!still) requestAnimationFrame(frame);
+}
+
+layout();
+addEventListener("resize", () => { layout(); if (still) frame(4000); });
+if (still) frame(4000); else requestAnimationFrame(frame);
+</script>
+</body>
+</html>
