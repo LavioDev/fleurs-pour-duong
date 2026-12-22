@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hoa chuông &amp; cúc mẫu đơn</title>
+<title>Des fleurs, juste pour Dương</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   canvas { display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
@@ -13,43 +13,34 @@
     font: italic 40px Georgia, "Times New Roman", serif; letter-spacing: .18em; color: rgb(255, 238, 244);
     text-shadow: 0 0 .5em rgba(255, 170, 200, .9); animation: breathe 9s ease-in-out infinite alternate; }
   @keyframes breathe { from { opacity: .62; } to { opacity: .86; } }
-  /* music button sits on the bow's knot; layout() places it */
-  /* a pearl on the knot: frosted rose glass, hairline ring, slow ripple inviting the first tap */
-  #music { position: fixed; z-index: 3; transform: translate(-50%, -50%); font-size: 28px;
-    width: 1.2em; height: 1.2em; padding: 0; display: grid; place-items: center; cursor: pointer; color: #fff7fa;
-    background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .34), rgba(160, 64, 102, .6) 42%, rgba(66, 18, 40, .9) 100%);
-    border: 0; border-radius: 50%;
-    box-shadow: 0 0 0 .14em rgba(255, 196, 216, .16), 0 0 .8em rgba(255, 170, 200, .45), inset 0 0 .35em rgba(255, 255, 255, .22);
-    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-    transition: opacity .4s, transform .18s cubic-bezier(.3, 1.6, .5, 1), box-shadow .5s;
+  /* bare play / pause icon, top-right corner (hit area is larger than the glyph) */
+  #music { position: fixed; z-index: 3; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
+    width: 48px; height: 48px; padding: 0; display: grid; place-items: center; cursor: pointer; color: rgba(255, 238, 244, .85);
+    background: none; border: 0; border-radius: 50%;
+    transition: color .3s, opacity .4s, transform .18s cubic-bezier(.3, 1.6, .5, 1);
     touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
-  #music::before { content: ""; position: absolute; inset: -12px; border-radius: 50%; }  /* finger-sized hit area */
-  #music::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; pointer-events: none;
-    border: 1px solid rgba(255, 220, 232, .7); opacity: 0; animation: ripple 3.2s ease-out infinite; }
-  @keyframes ripple { 0% { transform: scale(1); opacity: .7; } 70%, 100% { transform: scale(1.9); opacity: 0; } }
-  #music[aria-pressed="true"]::after, #music:disabled::after { animation: none; }
-  #music[aria-pressed="true"] { box-shadow: 0 0 0 .14em rgba(255, 196, 216, .28), 0 0 1.3em rgba(255, 170, 200, .7), inset 0 0 .35em rgba(255, 255, 255, .3); }
-  #music:disabled { opacity: .6; cursor: default; }
-  #music:active:not(:disabled) { transform: translate(-50%, -50%) scale(.9); }
-  #music:focus-visible { outline: 1px solid rgba(255, 232, 240, .9); outline-offset: .18em; }
-  @media (hover: hover) { #music:hover:not(:disabled) { transform: translate(-50%, -50%) scale(1.06); } }  /* no sticky hover on touch */
-  #music.busy { animation: pulse 1.2s ease-in-out infinite; }  /* loading / buffering */
-  @keyframes pulse { 50% { box-shadow: 0 0 0 .3em rgba(255, 196, 216, .3), 0 0 1.3em rgba(255, 170, 200, .7); } }
-  #music svg { width: .46em; height: .46em; fill: currentColor; stroke: currentColor; stroke-width: 1; stroke-linejoin: round;
-    filter: drop-shadow(0 0 .12em rgba(255, 190, 214, .9)); }
-  #music .play { margin-left: .06em; }  /* optical centring of the triangle */
+  #music svg { width: 22px; height: 22px; fill: currentColor; stroke: currentColor; stroke-width: 1; stroke-linejoin: round;
+    filter: drop-shadow(0 0 6px rgba(255, 170, 200, .8)); }
+  #music .play { margin-left: 2px; }  /* optical centring of the triangle */
   #music .pause, #music[aria-pressed="true"] .play { display: none; }
   #music[aria-pressed="true"] .pause { display: block; }
+  #music[aria-pressed="true"] { color: #fff; }
+  #music:disabled { opacity: .4; cursor: default; }
+  #music:active:not(:disabled) { transform: scale(.88); }
+  #music:focus-visible { outline: 1px solid rgba(255, 232, 240, .9); outline-offset: -4px; }
+  @media (hover: hover) { #music:hover:not(:disabled) { color: #fff; transform: scale(1.08); } }  /* no sticky hover on touch */
+  #music.busy { animation: pulse 1.2s ease-in-out infinite; }  /* loading / buffering */
+  @keyframes pulse { 50% { opacity: .45; } }
   @media (prefers-reduced-motion: reduce) {
     #dedication { animation: none; opacity: .8; }
-    #music.busy, #music::after { animation: none; }
+    #music.busy { animation: none; }
   }
   /* invisible but still 200x200: YouTube may refuse to play in smaller or display:none players */
   #yt { position: fixed; right: 0; bottom: 0; width: 200px; height: 200px; opacity: 0; pointer-events: none; }
 </style>
 </head>
 <body>
-<canvas id="view" role="img" aria-label="Bó hoa chuông và cúc mẫu đơn hồng phấn, trắng, vẽ bằng chữ, đung đưa nhẹ, tặng Duong"></canvas>
+<canvas id="view" role="img" aria-label="Des fleurs, juste pour Dương: bó hoa hồng phấn và trắng vẽ bằng chữ, đung đưa nhẹ"></canvas>
 <p id="dedication">to Duong</p>
 <button id="music" type="button" aria-pressed="false" aria-label="Bật nhạc" title="Bật nhạc">
     <svg class="play" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 1.6 L8.4 5 L2.6 8.4 Z"/></svg>
@@ -254,10 +245,6 @@ function layout() {
   cols = Math.floor(W / cw); rows = Math.floor(H / ch);
   gridW = cols * cw; gridH = rows * ch; ox = (W - gridW) >> 1; oy = (H - gridH) >> 1;
   SW = cols * SX; SH = rows * SY; sw = cw / SX; sh = ch / SY; K = gridW / VIEW_W;
-  const music = document.getElementById("music");  // centre it on the knot (canvas px -> CSS px)
-  music.style.left = `calc(50% - ${cssW / 2}px + ${(ox + px(KNOT[0])) / dpr}px)`;
-  music.style.top = `calc(50% - ${cssH / 2}px + ${(oy + py(KNOT[1])) / dpr}px)`;
-  music.style.fontSize = `${Math.max(28, 34 * cssW / 720)}px`;  // >= 32px button, ~56px with its hit area
   col = new Float32Array(SW * SH * 3); dep = new Float32Array(SW * SH); kin = new Uint8Array(SW * SH);
   pool = new Float32Array(SW * SH); codes = new Int16Array(cols * rows);
   for (let iy = 0; iy < SH; iy++) for (let ix = 0; ix < SW; ix++) {
