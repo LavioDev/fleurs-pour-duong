@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -39,9 +39,9 @@
 </style>
 </head>
 <body>
-<canvas id="view" role="img" aria-label="Des fleurs, juste pour Dương: bó hoa hồng phấn và trắng vẽ bằng chữ, đung đưa nhẹ"></canvas>
+<canvas id="view" role="img" aria-label="For Dương: a swaying bouquet of pink and white flowers drawn with letters"></canvas>
 <p id="dedication">to Duong</p>
-<button id="music" type="button" aria-pressed="false" aria-label="Bật nhạc" title="Bật nhạc">
+<button id="music" type="button" aria-pressed="false" aria-label="Play music" title="Play music">
     <svg class="play" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 1.6 L8.4 5 L2.6 8.4 Z"/></svg>
     <svg class="pause" viewBox="0 0 10 10" aria-hidden="true"><rect x="2.4" y="1.6" width="1.5" height="6.8" rx=".75"/><rect x="6.1" y="1.6" width="1.5" height="6.8" rx=".75"/></svg>
 </button>
@@ -52,7 +52,7 @@ const music = document.getElementById("music");
 const audio = new Audio("music.mp3");
 audio.loop = true; audio.preload = "none";  // 13 MB: fetch only when asked
 const showState = (on, busy = false) => {
-  const label = on ? "Tạm dừng nhạc" : "Bật nhạc";
+  const label = on ? "Pause music" : "Play music";
   music.setAttribute("aria-pressed", String(on));
   music.setAttribute("aria-label", label); music.title = label;
   music.classList.toggle("busy", on && busy);
@@ -62,7 +62,7 @@ audio.addEventListener("waiting", () => showState(true, true));
 audio.addEventListener("pause", () => showState(false));
 audio.addEventListener("error", () => {
   music.disabled = true; showState(false);
-  music.setAttribute("aria-label", "Không phát được nhạc"); music.title = "Không phát được nhạc";
+  music.setAttribute("aria-label", "Music unavailable"); music.title = "Music unavailable";
 });
 music.addEventListener("click", () => {
   if (navigator.vibrate) navigator.vibrate(8);  // light haptic tick on Android
@@ -98,7 +98,7 @@ const SATIN = tone([246, 224, 232]), SATIN_SHINE = tone([255, 246, 240]);
 const MOTE = tone([255, 206, 214]), SPARK = tone([255, 244, 240]);
 
 // ---- bouquet (world units, frame is 600 wide) ---------------------------
-const MUMS = [  // cúc mẫu đơn: x, y, z, radius, petal color, heart color
+const MUMS = [  // pompon mums: x, y, z, radius, petal color, heart color
   [300, 395, 20, 64, PINK, ROSE],
   [212, 452, 50, 60, WHITE, CREAM],
   [392, 446, 55, 62, PINK, ROSE],
@@ -109,7 +109,7 @@ const MUMS = [  // cúc mẫu đơn: x, y, z, radius, petal color, heart color
   [362, 332, -10, 52, PINK, ROSE],
 ];
 const FEET = [300, 280, 320, 296, 266, 334, 288, 312];
-const SPRAYS = [  // hoa chuông: arching stems, bells hang from the last three points
+const SPRAYS = [  // bellflowers: arching stems, bells hang from the last three points
   [[[290, 600, 30], [220, 430, 10], [150, 330, 20], [112, 268, 30]], BELL_WHITE],
   [[[310, 600, 30], [390, 420, 10], [455, 320, 20], [498, 262, 30]], BELL_PINK],
   [[[300, 600, 20], [302, 420, -20], [296, 290, -20], [306, 210, -10]], BELL_PINK],
@@ -135,7 +135,7 @@ const BELL_START = 2.2, BELL_GAP = 0.22, BELL_TIME = 2.4;
 const DRIFTERS = 44, SPARKLES = 40, MOTES = 70;
 
 const NONE_K = 0, MUM_K = 1, BELL_K = 2, STEM_K = 3, LEAF_K = 4, SATIN_K = 5, MOTE_K = 6, SPARK_K = 7;
-const WORDS = ["", "cúcmẫuđơn", "hoachuông", "stem", "leaf", "satinribbon", "·*", "*+·"];
+const WORDS = ["", "pomponmum", "bellflower", "stem", "leaf", "satinribbon", "·*", "*+·"];
 const EDGE_CHARS = "|/-\\";
 
 // ---- helpers (ported from daisy_bouquet.py) -----------------------------
